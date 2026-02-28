@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scale Scope – Knowledge Graph</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0a0a0f; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+  svg { display: block; }
+  .tooltip {
+    position: absolute; pointer-events: none; opacity: 0;
+    background: rgba(15, 15, 25, 0.95); border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 8px; padding: 8px 12px; color: #e0e0e0; font-size: 12px;
+    max-width: 300px; backdrop-filter: blur(8px); transition: opacity 0.15s;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+  }
+  .tooltip .path { color: #888; font-size: 10px; margin-top: 2px; }
+  .controls {
+    position: fixed; top: 16px; right: 16px; display: flex; flex-direction: column; gap: 6px; z-index: 10;
+  }
+  .controls button {
+    background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.12);
+    color: #ccc; width: 36px; height: 36px; border-radius: 8px; cursor: pointer;
+    font-size: 16px; display: flex; align-items: center; justify-content: center;
+    transition: all 0.15s;
+  }
+  .controls button:hover { background: rgba(255,255,255,0.15); color: #fff; }
+  .legend {
+    position: fixed; bottom: 16px; left: 16px; display: flex; flex-wrap: wrap; gap: 12px; z-index: 10;
+  }
+  .legend-item { display: flex; align-items: center; gap: 6px; color: #999; font-size: 11px; }
+  .legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+  .title-bar {
+    position: fixed; top: 16px; left: 16px; z-index: 10;
+  }
+  .title-bar h1 { color: #fff; font-size: 18px; font-weight: 600; letter-spacing: -0.3px; }
+  .title-bar p { color: #666; font-size: 12px; margin-top: 2px; }
+  .search-box {
+    position: fixed; top: 60px; left: 16px; z-index: 10;
+  }
+  .search-box input {
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+    color: #ddd; padding: 8px 12px; border-radius: 8px; font-size: 13px; width: 220px;
+    outline: none; transition: border-color 0.2s;
+  }
+  .search-box input:focus { border-color: rgba(255,255,255,0.3); }
+  .search-box input::placeholder { color: #555; }
+</style>
+</head>
+<body>
+<div class="title-bar">
+  <h1>Scale Scope</h1>
+  <p>Knowledge Graph</p>
+</div>
+<div class="search-box">
+  <input type="text" id="search" placeholder="Search nodes..." />
+</div>
+<div class="controls">
+  <button id="zoomIn" title="Zoom in">+</button>
+  <button id="zoomOut" title="Zoom out">−</button>
+  <button id="zoomFit" title="Fit to screen">⊡</button>
+</div>
+<div class="legend" id="legend"></div>
+<div class="tooltip" id="tooltip"></div>
+<svg id="graph"></svg>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script>
+const raw = `* [HOME](README.md)
+* [TO-DO](<README (1).md>)
+* [Roadmap](roadmap.md)
+* [Dev Changelog](dev-changelog.md)
+## Resources
+* [Onboarding](resources/onboarding/README.md)
+  * [Accounts Setup](resources/onboarding/admin-and-set-up.md)
+  * [Key Links & Files](resources/links.md)
+  * [Integrations + MCPs](resources/onboarding/dev-workspace-setup.md)
+  * [Dev Workspace Setup](resources/onboarding/dev-workspace-setup-1.md)
+  * [ScaleOS](resources/onboarding/scaleos.md)
+  * [DevOS (WIP)](resources/onboarding/devos.md)
+  * [Tech Stack](resources/onboarding/tech-stack.md)
+* [SOPs](resources/sops/README.md)
+  * [DevOS + Operating Cadence](resources/sops/devos-+-operating-cadence.md)
+  * [Scoping -> QA -> Approval](resources/sops/scoping-greater-than-qa-greater-than-approval.md)
+  * [CI/CD + E2E Tests](resources/sops/ci-cd-+-e2e-tests.md)
+  * [Customer Support](resources/sops/customer-support.md)
+* [Guides](resources/guides/README.md)
+  * [Linear Setup + OS](resources/guides/linear-os.md)
+  * [Product Intros](resources/guides/product-intros.md)
+  * [Cursor Configuration](resources/guides/cursor-configuration.md)
+  * [Memory Bank](resources/guides/memory-bank.md)
+  * [Deploying on Vercel](resources/guides/deploying-on-vercel.md)
+  * [Pylon](resources/guides/pylon.md)
+  * [Obsidian Setup](resources/guides/obsidian-set-up.md)
+  * [Reactotron Setup](resources/onboarding/reactotron-setup.md)
+  * [Scale-Backend Setup](resources/guides/scale-backend-setup.md)
+  * [Supabase CLI Setup](resources/guides/supabase-cli-setup.md)
+  * [Netbird VPN Setup](resources/guides/netbird-vpn-setup.md)
+  * [Swagger](resources/guides/swagger.md)
+  * [Changelog Automation](resources/guides/changelog-automation.md)
+  * [ShadCn Studio Library](resources/guides/shadcn-studio-library.md)
+  * [Tips & Tricks](resources/guides/tips-and-tricks.md)
+* [QA Guides](resources/qa-guides/README.md)
+  * [ScaleApp Model](resources/qa-guides/scaleapp-model.md)
+  * [Manual QA](resources/qa-guides/manual-qa.md)
+  * [Matrix QA](resources/qa-guides/matrix-qa.md)
+  * [E2E Testing](resources/qa-guides/e2e-testing.md)
+* [Templates](resources/templates/README.md)
+## WIP
+* [Critical Scope](wip/critical-scope/README.md)
+  * [Vanta](wip/critical-scope/vanta.md)
+  * [Refinance](wip/critical-scope/refinance.md)
+  * [OpenBanking](wip/critical-scope/openbanking.md)
+  * [Unified Subscriptions](wip/critical-scope/unified-subscriptions.md)
+* [ScaleApp WIP](wip/scaleapp-wip/README.md)
+* [ScaleConnect WIP](wip/scaleconnect-wip/README.md)
+  * [CSV Upload](wip/scaleconnect-wip/csv-upload.md)
+  * [Meeting Transcriptions](wip/scaleconnect-wip/meeting-transcriptions.md)
+  * [Supabase Edge Functions](wip/scaleconnect-wip/supabase-edge-functions.md)
+  * [Partnership API](wip/scaleconnect-wip/partnership-api.md)
+  * [Workflow Automations](wip/scaleconnect-wip/workflow-automations.md)
+* [ScaleAI WIP](WIP/AI_Features/README.md)
+  * [AskAI (App Support)](WIP/AI_Features/ask-ai.md)
+  * [Finance Assistant](WIP/AI_Features/finance-assistant.md)
+  * [Goal Nudges](WIP/AI_Features/goal-nudges.md)
+  * [ScaleAI Tutor](WIP/AI_Features/scaleai-tutor.md)
+  * [Smart Alerts](WIP/AI_Features/smart-alerts.md)
+  * [Token System](WIP/AI_Features/tokens.md)
+* [UX Optimisations](wip/ux-optimisations/README.md)
+  * [Goals Icons + Legend](wip/ux-optimisations/goals-icons-+-legend.md)
+  * [Charts Sidebar + Eye Filter](wip/ux-optimisations/charts-sidebar-+-eye-filter.md)
+* [Backlog](wip/backlog/README.md)
+  * [SMSFs, Companies & Trusts](wip/backlog/smsfs-companies-and-trusts.md)
+  * [Commercial & Industrial](wip/backlog/commercial-and-industrial.md)
+## SCALEAPP
+* [ScaleApp Home](scaleapp/page-2.md)
+* [6 Log In / Create Account](scaleapp/SCA-6-ACC.md)
+* [Comparative Strategy Reports](scaleapp/SCA-42-CMP.md)
+* [Single Property Reports](scaleapp/SCA-49.1-REP.md)
+* [Comparative Property Reports](scaleapp/SCA-49.7-REP.md)
+* [0 Supporting Tasks](scaleapp/SCA-0-SUP/README.md)
+  * [Product Docs](scaleapp/SCA-0-SUP/0.1.md)
+  * [Splash Screen](scaleapp/SCA-0-SUP/0.2.md)
+  * [Loading Animation](scaleapp/SCA-0-SUP/0.3.md)
+  * [Support](scaleapp/SCA-0-SUP/0.4.md)
+  * [Legals](scaleapp/SCA-0-SUP/0.5.md)
+  * [Figma File](scaleapp/SCA-0-SUP/0.6.md)
+* [4 Onboarding & Soft UX](scaleapp/SCA-4-ONB/README.md)
+  * [Welcome Screen Graphics](scaleapp/SCA-4-ONB/4.1.md)
+  * [Splash Screen](scaleapp/SCA-4-ONB/4.2.md)
+  * [Loading Animation](scaleapp/SCA-4-ONB/4.3.md)
+  * [Onboarding Flow Logic](scaleapp/SCA-4-ONB/4.4.md)
+  * [Nav Bar Carousel](scaleapp/SCA-4-ONB/4.5.md)
+  * [Welcome Video FHB](scaleapp/SCA-4-ONB/4.6.md)
+  * [Welcome Video Homeowner](scaleapp/SCA-4-ONB/4.7.md)
+  * [Dashboard Carousel](scaleapp/SCA-4-ONB/4.8.md)
+  * [Goals Carousel](scaleapp/SCA-4-ONB/4.9.md)
+  * [Strategy Carousel](scaleapp/SCA-4-ONB/4.10.md)
+  * [Property Carousel](scaleapp/SCA-4-ONB/4.11.md)
+  * [Personal Carousel](scaleapp/SCA-4-ONB/4.12.md)
+  * [Tutorial Video](scaleapp/SCA-4-ONB/4.13.md)
+  * [Update Required Pop-up](scaleapp/SCA-4-ONB/4.14.md)
+* [5 Copy & Tooltips](scaleapp/SCA-5-INF/README.md)
+* [7 Settings](scaleapp/SCA-7-SET/README.md)
+  * [Properties Counter](scaleapp/SCA-7-SET/7.1.md)
+  * [Subscription Card](scaleapp/SCA-7-SET/7.2.md)
+  * [Search Tokens Card](scaleapp/SCA-7-SET/7.3.md)
+  * [Account Details](scaleapp/SCA-7-SET/7.4.md)
+  * [Update Mobile](scaleapp/SCA-7-SET/7.5.md)
+  * [Delete Account](scaleapp/SCA-7-SET/7.6.md)
+  * [Invite Partner](scaleapp/SCA-7-SET/7.7.md)
+  * [Log Out](scaleapp/SCA-7-SET/7.10.md)
+* [8 Joint Accounts](scaleapp/SCA-8-JNT/README.md)
+* [9 Goals](scaleapp/SCA-9-GOL/README.md)
+  * [Stamp Duty Calculator](scaleapp/SCA-9-GOL/9.1.md)
+  * [Create Primary Goal](scaleapp/SCA-9-GOL/9.2.md)
+  * [Goals Outputs](scaleapp/SCA-9-GOL/9.3.md)
+  * [View in Base Case](scaleapp/SCA-9-GOL/9.4.md)
+  * [Edit Goal](scaleapp/SCA-9-GOL/9.5.md)
+  * [Delete Primary Goal](scaleapp/SCA-9-GOL/9.6.md)
+  * [Future Primary Goals](scaleapp/SCA-9-GOL/9.7.md)
+* [10 Subgoals](scaleapp/SCA-10-SBG/README.md)
+* [11 Add Property](scaleapp/SCA-11-ADD/README.md)
+  * [PropTrack Search](scaleapp/SCA-11-ADD/11.1.md)
+  * [Property History](scaleapp/SCA-11-ADD/11.2.md)
+  * [Template Properties](scaleapp/SCA-11-ADD/11.3.md)
+  * [Manual Add](scaleapp/SCA-11-ADD/11.4.md)
+  * [Hypothetical Property](scaleapp/SCA-11-ADD/11.5.md)
+  * [FE Calculations](scaleapp/SCA-11-ADD/11.6.md)
+  * [Multiple Loans](scaleapp/SCA-11-ADD/11.7.md)
+* [12 Property Profile & Edit](scaleapp/SCA-12-EDT/README.md)
+* [13 Portfolio Dashboard](scaleapp/SCA-13-DSH/README.md)
+* [14 Property Dashboard](scaleapp/SCA-14-DSH/README.md)
+* [15 Simulator UI](scaleapp/SCA-15-SIM/README.md)
+* [16 Personal Assumptions](scaleapp/SCA-16-PER/README.md)
+* [17 Property Assumptions](scaleapp/SCA-17-PRO/README.md)
+* [18 Monthly Outputs](scaleapp/SCA-18-OUT/README.md)
+* [19 FY Summaries](scaleapp/SCA-19-SUM/README.md)
+* [20 Cashflow Projections](scaleapp/SCA-20-CSH/README.md)
+* [21 Single Strategy Reports](scaleapp/SCA-21-REP/README.md)
+* [22 GET Endpoints](scaleapp/SCA-22-GET/README.md)
+* [23 Pop-ups & Alerts](scaleapp/SCA-23-ALR/README.md)
+* [24 Monthly Actuals](scaleapp/SCA-24-ACT/README.md)
+* [25 Multi-Strategy](scaleapp/SCA-25-MLT/README.md)
+* [26 PropTrack Integration](scaleapp/SCA-26-TRK/README.md)
+* [27 Cache & Queues](scaleapp/SCA-27-CHE/README.md)
+* [28 Connect Broker](scaleapp/SCA-28-CCT/README.md)
+* [29 Broker Chatbot](scaleapp/SCA-29-BRO/README.md)
+* [30 Support Chatbot](scaleapp/SCA-30-SPT/README.md)
+* [32 Product Docs Library](scaleapp/SCA-32-DCS/README.md)
+* [33 ScaleAdmin & HubSpot](scaleapp/SCA-33-ADM/README.md)
+* [34 Subscriptions](scaleapp/SCA-34-SUB/README.md)
+* [35 Notifications](scaleapp/SCA-35-NOT/README.md)
+## ScaleConnect
+* [ScaleConnect Home](scaleconnect/page-3.md)
+* [0 Support](scaleconnect/SCC-0-SUP/README.md)
+* [4 Broker Login](scaleconnect/SCC-4-ACC/README.md)
+* [5 Broker Onboarding](scaleconnect/SCC-5-ONB/README.md)
+* [6 Supabase Auth](scaleconnect/SCC-6-AUT/README.md)
+* [7 Invite Team](scaleconnect/SCC-7-TEA/README.md)
+* [8 Add Clients](scaleconnect/SCC-8-INV/README.md)
+* [9 Client List](scaleconnect/SCC-9-CLI/README.md)
+* [10 Client Overview](scaleconnect/SCC-10-COV/README.md)
+* [11 Simulator & Charts](scaleconnect/SCC-11-SIM/README.md)
+* [12 Simulator User 1](scaleconnect/SCC-12-MAT/README.md)
+* [13 Simulator User 2](scaleconnect/SCC-13-MAT/README.md)
+* [14 Notifications](scaleconnect/SCC-14-NOT/README.md)
+* [15 Calendar Integration](scaleconnect/SCC-15-CAL/README.md)
+* [16 AI Reviews](scaleconnect/SCC-16-REV/README.md)
+* [17 Simulator](scaleconnect/SCC-17-SIM/README.md)
+* [18 AI Assistant](scaleconnect/SCC-18-AIA/README.md)
+* [19 Client Chatbot](scaleconnect/SCC-19-CHT/README.md)
+* [20 AI Client Notes](scaleconnect/SCC-20-NTS/README.md)
+* [21 Meeting Scheduling](scaleconnect/SCC-21-SCH/README.md)
+* [23 Settings](scaleconnect/SCC-23-SET/README.md)
+* [24 Broker Dashboard](scaleconnect/SCC-24-DSH/README.md)
+* [25 Broker Brain AI](scaleconnect/SCC-25-BRN/README.md)
+* [26 Mobile Chat](scaleconnect/SCC-26-MOB/README.md)
+* [27 Unified Subscriptions](scaleconnect/SCX-27-SUB/README.md)
+## ScaleInsight
+* [ScaleInsight Home](scaleinsight/page-4.md)
+* [0 Platform](scaleinsight/INS-0.md)
+* [RevenueCat Sync](scaleinsight/INS-19.1.md)
+* [HubSpot Sync](scaleinsight/INS-19.2.md)
+* [App Store Sync](scaleinsight/INS-19.3.md)
+* [Play Console Sync](scaleinsight/INS-19.4.md)
+* [Internal API Sync](scaleinsight/INS-19.5.md)
+* [Pylon Sync](scaleinsight/INS-19.6.md)
+* [Platform Intelligence](scaleinsight/INS-21.md)
+* [Database AI Layer](scaleinsight/INS-22.md)
+## DevOps Hub
+* [DevOps Hub](devops-hub/README.md)
+  * [Linear to GitHub Automation](devops-hub/sca-int-01.md)`;
+
+const groupColors = {
+  'Root':          '#888888',
+  'Resources':     '#4fc3f7',
+  'WIP':           '#ffb74d',
+  'ScaleApp':      '#ab47bc',
+  'ScaleConnect':  '#66bb6a',
+  'ScaleInsight':  '#ef5350',
+  'DevOps Hub':    '#26c6da',
+};
+
+function parse(text) {
+  const nodes = [];
+  const links = [];
+  const nodeMap = new Map();
+  let currentGroup = 'Root';
+  const stack = [{ id: '__root__', depth: -1 }];
+
+  nodeMap.set('__root__', { id: '__root__', label: 'Scale Scope', group: 'Root', depth: 0 });
+  nodes.push(nodeMap.get('__root__'));
+
+  for (const line of text.split('\n')) {
+    const groupMatch = line.match(/^## (.+)/);
+    if (groupMatch) {
+      currentGroup = groupMatch[1].trim();
+      const gid = '__group_' + currentGroup + '__';
+      if (!nodeMap.has(gid)) {
+        const n = { id: gid, label: currentGroup, group: currentGroup, depth: 1, isGroup: true };
+        nodeMap.set(gid, n);
+        nodes.push(n);
+        links.push({ source: '__root__', target: gid });
+      }
+      stack.length = 1;
+      stack.push({ id: gid, depth: 0 });
+      continue;
+    }
+
+    const itemMatch = line.match(/^(\s*)\* \[(.+?)\]\((.+?)\)/);
+    if (!itemMatch) continue;
+
+    const indent = itemMatch[1].length / 2;
+    const label = itemMatch[2];
+    const path = itemMatch[3];
+    const id = path;
+
+    if (nodeMap.has(id)) continue;
+
+    const node = { id, label, group: currentGroup, path, depth: indent + 2 };
+    nodeMap.set(id, node);
+    nodes.push(node);
+
+    while (stack.length > 1 && stack[stack.length - 1].depth >= indent) {
+      stack.pop();
+    }
+    const parent = stack[stack.length - 1];
+    links.push({ source: parent.id, target: id });
+    stack.push({ id, depth: indent });
+  }
+
+  return { nodes, links };
+}
+
+const { nodes, links } = parse(raw);
+
+const width = window.innerWidth;
+const height = window.innerHeight;
+
+const svg = d3.select('#graph')
+  .attr('width', width)
+  .attr('height', height);
+
+const defs = svg.append('defs');
+Object.entries(groupColors).forEach(([group, color]) => {
+  const grad = defs.append('radialGradient').attr('id', 'glow-' + group.replace(/\s+/g, ''));
+  grad.append('stop').attr('offset', '0%').attr('stop-color', color).attr('stop-opacity', 0.6);
+  grad.append('stop').attr('offset', '100%').attr('stop-color', color).attr('stop-opacity', 0);
+});
+
+const g = svg.append('g');
+
+const zoom = d3.zoom()
+  .scaleExtent([0.1, 6])
+  .on('zoom', e => g.attr('transform', e.transform));
+svg.call(zoom);
+
+const simulation = d3.forceSimulation(nodes)
+  .force('link', d3.forceLink(links).id(d => d.id).distance(d => {
+    if (d.source.isGroup || d.target.isGroup) return 120;
+    if (d.source.id === '__root__') return 200;
+    return 40;
+  }))
+  .force('charge', d3.forceManyBody().strength(d => d.isGroup ? -600 : d.id === '__root__' ? -1000 : -80))
+  .force('center', d3.forceCenter(width / 2, height / 2))
+  .force('collision', d3.forceCollide().radius(d => nodeRadius(d) + 3));
+
+const link = g.append('g')
+  .selectAll('line')
+  .data(links)
+  .join('line')
+  .attr('stroke', d => {
+    const t = typeof d.target === 'object' ? d.target : nodes.find(n => n.id === d.target);
+    return groupColors[t?.group] || '#333';
+  })
+  .attr('stroke-opacity', 0.15)
+  .attr('stroke-width', 0.8);
+
+const node = g.append('g')
+  .selectAll('g')
+  .data(nodes)
+  .join('g')
+  .call(d3.drag()
+    .on('start', (e, d) => { if (!e.active) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+    .on('drag', (e, d) => { d.fx = e.x; d.fy = e.y; })
+    .on('end', (e, d) => { if (!e.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; })
+  );
+
+function nodeRadius(d) {
+  if (d.id === '__root__') return 16;
+  if (d.isGroup) return 12;
+  const childCount = links.filter(l => (typeof l.source === 'object' ? l.source.id : l.source) === d.id).length;
+  return childCount > 0 ? 6 : 3.5;
+}
+
+node.append('circle')
+  .attr('r', nodeRadius)
+  .attr('fill', d => groupColors[d.group] || '#666')
+  .attr('stroke', d => d.id === '__root__' ? '#fff' : 'none')
+  .attr('stroke-width', d => d.id === '__root__' ? 2 : 0)
+  .attr('opacity', d => d.id === '__root__' ? 1 : 0.85);
+
+node.filter(d => d.isGroup || d.id === '__root__')
+  .append('circle')
+  .attr('r', d => d.id === '__root__' ? 40 : 30)
+  .attr('fill', d => `url(#glow-${d.group.replace(/\s+/g, '')})`)
+  .attr('pointer-events', 'none');
+
+node.filter(d => d.isGroup || d.id === '__root__')
+  .append('text')
+  .text(d => d.label)
+  .attr('dy', d => d.id === '__root__' ? -24 : -18)
+  .attr('text-anchor', 'middle')
+  .attr('fill', d => groupColors[d.group] || '#fff')
+  .attr('font-size', d => d.id === '__root__' ? '14px' : '11px')
+  .attr('font-weight', 600)
+  .attr('pointer-events', 'none');
+
+const tooltip = d3.select('#tooltip');
+
+node.on('mouseover', (e, d) => {
+  if (d.isGroup || d.id === '__root__') return;
+  tooltip.style('opacity', 1)
+    .html(`<strong>${d.label}</strong>${d.path ? `<div class="path">${d.path}</div>` : ''}`);
+  d3.select(e.currentTarget).select('circle').attr('opacity', 1).attr('stroke', '#fff').attr('stroke-width', 1.5);
+  highlightConnected(d);
+})
+.on('mousemove', e => {
+  tooltip.style('left', (e.pageX + 14) + 'px').style('top', (e.pageY - 14) + 'px');
+})
+.on('mouseout', (e, d) => {
+  tooltip.style('opacity', 0);
+  d3.select(e.currentTarget).select('circle').attr('opacity', 0.85).attr('stroke', d.id === '__root__' ? '#fff' : 'none').attr('stroke-width', d.id === '__root__' ? 2 : 0);
+  resetHighlight();
+});
+
+function highlightConnected(d) {
+  const connected = new Set();
+  connected.add(d.id);
+  links.forEach(l => {
+    const sid = typeof l.source === 'object' ? l.source.id : l.source;
+    const tid = typeof l.target === 'object' ? l.target.id : l.target;
+    if (sid === d.id) connected.add(tid);
+    if (tid === d.id) connected.add(sid);
+  });
+  node.select('circle').attr('opacity', n => connected.has(n.id) ? 1 : 0.1);
+  link.attr('stroke-opacity', l => {
+    const sid = typeof l.source === 'object' ? l.source.id : l.source;
+    const tid = typeof l.target === 'object' ? l.target.id : l.target;
+    return connected.has(sid) && connected.has(tid) ? 0.5 : 0.03;
+  });
+}
+
+function resetHighlight() {
+  node.select('circle').attr('opacity', 0.85);
+  link.attr('stroke-opacity', 0.15);
+}
+
+simulation.on('tick', () => {
+  link
+    .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
+    .attr('x2', d => d.target.x).attr('y2', d => d.target.y);
+  node.attr('transform', d => `translate(${d.x},${d.y})`);
+});
+
+d3.select('#zoomIn').on('click', () => svg.transition().duration(300).call(zoom.scaleBy, 1.4));
+d3.select('#zoomOut').on('click', () => svg.transition().duration(300).call(zoom.scaleBy, 0.7));
+d3.select('#zoomFit').on('click', () => {
+  const bounds = g.node().getBBox();
+  const dx = bounds.width, dy = bounds.height, x = bounds.x, y = bounds.y;
+  const scale = 0.85 / Math.max(dx / width, dy / height);
+  const translate = [width / 2 - scale * (x + dx / 2), height / 2 - scale * (y + dy / 2)];
+  svg.transition().duration(500).call(zoom.transform, d3.zoomIdentity.translate(translate[0], translate[1]).scale(scale));
+});
+
+d3.select('#search').on('input', function () {
+  const q = this.value.toLowerCase().trim();
+  if (!q) { resetHighlight(); return; }
+  const matches = new Set();
+  nodes.forEach(n => { if (n.label.toLowerCase().includes(q)) matches.add(n.id); });
+  node.select('circle').attr('opacity', n => matches.size === 0 ? 0.85 : matches.has(n.id) ? 1 : 0.08);
+  link.attr('stroke-opacity', 0.04);
+  if (matches.size === 1) {
+    const m = nodes.find(n => matches.has(n.id));
+    if (m) svg.transition().duration(400).call(zoom.translateTo, m.x, m.y);
+  }
+});
+
+const legend = d3.select('#legend');
+Object.entries(groupColors).forEach(([name, color]) => {
+  const item = legend.append('div').attr('class', 'legend-item');
+  item.append('div').attr('class', 'legend-dot').style('background', color);
+  item.append('span').text(name);
+});
+
+window.addEventListener('resize', () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  svg.attr('width', w).attr('height', h);
+  simulation.force('center', d3.forceCenter(w / 2, h / 2)).alpha(0.1).restart();
+});
+
+setTimeout(() => d3.select('#zoomFit').dispatch('click'), 2000);
+</script>
+</body>
+</html>
